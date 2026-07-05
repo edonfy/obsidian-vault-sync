@@ -3,6 +3,7 @@ import { sha256Hex } from "../storage/sigv4";
 import { isMergeablePath, MERGE_MAX_SIZE, mergeText } from "./merge";
 import { Action, plan, PlannerLocal, PlannerRemote, PlannerTombstone } from "./planner";
 import { BaseState, ShadowPort, StatePort, VaultPort } from "./types";
+import { pruneVersions, versionKey, VersionPolicy } from "./versions";
 
 export interface SyncOptions {
 	vault: VaultPort;
@@ -14,6 +15,10 @@ export interface SyncOptions {
 	shadow?: ShadowPort;
 	/** Files larger than this (bytes) are excluded from sync entirely. */
 	maxFileSize?: number;
+	/** Selective sync: paths matching this are excluded from sync entirely. */
+	ignore?: (path: string) => boolean;
+	/** Keeps old object versions under versions/ before overwrite/delete. */
+	versions?: VersionPolicy;
 	concurrency?: number;
 	log?: (msg: string) => void;
 	/** Injectable clock for tests. */
@@ -33,6 +38,8 @@ export interface SyncResult {
 	conflicts: string[];
 	/** Paths excluded because they exceed the size limit. */
 	skipped: string[];
+	/** Count of paths excluded by selective-sync rules. */
+	ignored: number;
 	errors: { path: string; message: string }[];
 }
 
@@ -46,6 +53,7 @@ interface SyncContext {
 	opts: SyncOptions;
 	objectsRoot: string;
 	tombstonesRoot: string;
+	remoteRoot: string;
 	base: BaseState;
 	localByPath: Map<string, PlannerLocal>;
 	result: SyncResult;
@@ -67,6 +75,7 @@ export async function runSync(opts: SyncOptions): Promise<SyncResult> {
 		conflictCopies: [],
 		conflicts: [],
 		skipped: [],
+		ignored: 0,
 		errors: [],
 	};
 
@@ -74,11 +83,18 @@ export async function runSync(opts: SyncOptions): Promise<SyncResult> {
 
 	const base = await opts.state.load();
 	const oversized = new Set<string>();
+	const ignored = new Set<string>();
+	const isIgnored = (path: string): boolean => {
+		if (!opts.ignore?.(path)) return false;
+		ignored.add(path);
+		return true;
+	};
 
 	log("Scanning vault…");
 	const localFiles = await opts.vault.listFiles();
 	const locals: PlannerLocal[] = [];
 	for (const f of localFiles) {
+		if (isIgnored(f.path)) continue;
 		if (f.size > maxFileSize) {
 			oversized.add(f.path);
 			continue;
@@ -101,6 +117,7 @@ export async function runSync(opts: SyncOptions): Promise<SyncResult> {
 			log(`Skipping unsafe remote key: ${o.key}`);
 			continue;
 		}
+		if (isIgnored(path)) continue;
 		if (o.size > maxFileSize) {
 			oversized.add(path);
 			continue;
@@ -116,25 +133,40 @@ export async function runSync(opts: SyncOptions): Promise<SyncResult> {
 			await opts.storage.delete(o.key).catch(() => {});
 			continue;
 		}
-		if (!oversized.has(path)) tombstones.set(path, { deletedAt: o.lastModified });
+		if (!oversized.has(path) && !isIgnored(path)) {
+			tombstones.set(path, { deletedAt: o.lastModified });
+		}
 	}
 
-	// An oversized path must vanish from planning entirely. If it stayed in
-	// the base while missing from locals/remotes, the planner would read that
-	// as a deletion and delete the other side — data loss for a size cap.
+	// An excluded path (oversized or ignored) must vanish from planning
+	// entirely. If it stayed in the base while missing from locals/remotes,
+	// the planner would read that as a deletion and delete the other side —
+	// data loss for a filter setting.
+	for (const path of Object.keys(base)) isIgnored(path);
 	result.skipped = [...oversized].sort();
+	result.ignored = ignored.size;
+	const excluded = new Set([...oversized, ...ignored]);
 	let planBase = base;
-	if (oversized.size > 0) {
+	if (excluded.size > 0) {
 		planBase = {};
 		for (const [path, record] of Object.entries(base)) {
-			if (!oversized.has(path)) planBase[path] = record;
+			if (!excluded.has(path)) planBase[path] = record;
 		}
 	}
 
 	const actions = plan(locals, remotes, planBase, tombstones);
 	log(`Planned ${actions.length} action(s).`);
 
-	const ctx: SyncContext = { opts, objectsRoot, tombstonesRoot, base, localByPath, result, now };
+	const ctx: SyncContext = {
+		opts,
+		objectsRoot,
+		tombstonesRoot,
+		remoteRoot: opts.remoteRoot,
+		base,
+		localByPath,
+		result,
+		now,
+	};
 	try {
 		await runPool(actions, opts.concurrency ?? 4, async (action) => {
 			try {
@@ -163,6 +195,7 @@ async function execute(action: Action, ctx: SyncContext): Promise<void> {
 			if (!l) return;
 			const data = await opts.vault.read(action.path);
 			const hash = l.hash ?? (await sha256Hex(data));
+			if (action.ifMatch) await versionRemote(ctx, action.path, action.ifMatch);
 			const { etag } = await opts.storage.put(key, data, {
 				meta: { sha256: hash, mtime: l.mtime },
 				...(action.ifMatch ? { ifMatch: action.ifMatch } : { ifNoneMatch: "*" }),
@@ -194,6 +227,7 @@ async function execute(action: Action, ctx: SyncContext): Promise<void> {
 			break;
 		}
 		case "deleteRemote": {
+			await versionRemote(ctx, action.path, action.ifMatch);
 			// Object first, tombstone second: a crash in between degrades to
 			// absence-based deletion, which is still correct.
 			await opts.storage.delete(key);
@@ -264,6 +298,7 @@ async function resolveConflict(
 
 	// Claim the canonical path first (conditional on the version we just read);
 	// only then materialize the copy, so a lost race never leaves stray copies.
+	await versionRemote(ctx, path, obj.etag);
 	const { etag } = await opts.storage.put(key, data, {
 		meta: { sha256: localHash, mtime: l.mtime },
 		ifMatch: obj.etag,
@@ -310,6 +345,7 @@ async function tryMerge(
 	} else {
 		// Upload first (conditional): a lost race leaves the local file
 		// untouched and the conflict is replanned next round.
+		await versionRemote(ctx, path, obj.etag);
 		const { etag } = await opts.storage.put(ctx.objectsRoot + path, mergedData, {
 			meta: { sha256: mergedHash, mtime: ctx.now() },
 			ifMatch: obj.etag,
@@ -320,6 +356,24 @@ async function tryMerge(
 	await putShadow(ctx, path, mergedData);
 	result.merged++;
 	return true;
+}
+
+/**
+ * Best-effort: copies the current remote object into versions/ before it is
+ * overwritten or deleted, then prunes old versions. Never blocks the sync.
+ */
+async function versionRemote(ctx: SyncContext, path: string, etag: string): Promise<void> {
+	const policy = ctx.opts.versions;
+	if (!policy) return;
+	try {
+		await ctx.opts.storage.copy(
+			ctx.objectsRoot + path,
+			versionKey(ctx.remoteRoot, path, ctx.now(), etag)
+		);
+		await pruneVersions(ctx.opts.storage, ctx.remoteRoot, path, policy, ctx.now());
+	} catch (e) {
+		ctx.opts.log?.(`versioning failed for ${path}: ${String(e)}`);
+	}
 }
 
 async function putShadow(ctx: SyncContext, path: string, data: Uint8Array): Promise<void> {

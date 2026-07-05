@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-vault-sync",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "Sync your Obsidian vault to your own Cloudflare R2 / S3-compatible storage.",
 	"main": "main.js",
 	"scripts": {

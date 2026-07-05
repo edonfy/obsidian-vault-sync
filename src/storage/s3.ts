@@ -97,6 +97,17 @@ export class S3Adapter implements StorageAdapter {
 		return { etag: stripEtag(header(res, "etag")) };
 	}
 
+	async copy(srcKey: string, dstKey: string): Promise<void> {
+		const source = `/${uriEncode(this.cfg.bucket, true)}/${encodePath(srcKey)}`;
+		const res = await this.request("PUT", dstKey, {}, undefined, {
+			"x-amz-copy-source": source,
+		});
+		// S3 CopyObject can return 200 with an <Error> body.
+		if (res.status !== 200 || res.text.includes("<Error>")) {
+			throw this.asError("copy", `${srcKey} -> ${dstKey}`, res);
+		}
+	}
+
 	async delete(key: string): Promise<void> {
 		const res = await this.request("DELETE", key, {});
 		if (res.status !== 204 && res.status !== 200 && res.status !== 404) {

@@ -98,13 +98,13 @@ describe("max file size cap", () => {
 
 		// Re-sync with a cap below the file size: the file must be reported
 		// as skipped and must survive on both sides and on the remote.
-		const rA = await A.sync("", 100);
+		const rA = await A.sync({ maxFileSize: 100 });
 		expect(rA.skipped).toEqual(["big.md"]);
 		expect(rA.deletedLocal + rA.deletedRemote).toBe(0);
 		expect(storage.objects.has("objects/big.md")).toBe(true);
 		expect(A.vault.text("big.md")).toBeDefined();
 
-		const rB = await B.sync("", 100);
+		const rB = await B.sync({ maxFileSize: 100 });
 		expect(rB.skipped).toEqual(["big.md"]);
 		expect(B.vault.text("big.md")).toBeDefined();
 	});

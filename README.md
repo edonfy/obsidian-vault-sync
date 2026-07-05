@@ -2,7 +2,7 @@
 
 Sync your Obsidian vault to your own Cloudflare R2 (or any S3-compatible) storage. No third-party server — your data goes straight from your device to your bucket.
 
-**Current status: M4 (auto sync + markdown auto-merge), v0.2.0.** Plaintext storage. Multi-device convergence, deletion tombstones, diff3 auto-merge for markdown, conflict copies, automatic sync triggers and a fuzz-tested engine are in; end-to-end encryption is next. See the roadmap below.
+**Current status: v0.3.0.** Multi-device convergence, deletion tombstones, diff3 auto-merge, conflict copies, automatic sync, per-file version history with restore, and selective sync — all fuzz-tested. End-to-end encryption is next; storage is plaintext until then. See the roadmap below.
 
 **Documentation** (中文): [roadmap & status](docs/ROADMAP.md) · [architecture](docs/ARCHITECTURE.md) · [design rationale](docs/DESIGN.md) · [development guide](docs/DEVELOPMENT.md)
 
@@ -35,6 +35,8 @@ Then enable "Vault Sync (R2)" in **Settings → Community plugins**.
 - Concurrent edits to the same markdown note are auto-merged with diff3 when they don't overlap (a local shadow copy of the last-synced content provides the merge ancestor). Overlapping edits fall back to a conflict copy.
 - Conflicts never discard anything: the local edit keeps the canonical path, the other version is saved as `name (conflict <timestamp>).md` and syncs everywhere.
 - Edits win over deletions: a file edited offline on one device and deleted on another comes back.
+- Version history: before any remote overwrite or delete, the old version is copied server-side to `versions/` (pruned by count and age). Restore any file from the "Version history for current file" command.
+- Selective sync: exclude folders or file extensions; excluded paths are never uploaded, downloaded — or deleted.
 - The sync engine is pure logic (no Obsidian dependency) and is fuzz-tested: 3 simulated devices doing random creates/edits/deletes in random sync order must always converge to identical vaults.
 
 ## Limitations — read before using on real data
@@ -46,4 +48,4 @@ Then enable "Vault Sync (R2)" in **Settings → Community plugins**.
 
 ## Roadmap
 
-~~M2 multi-device convergence~~ → ~~M3 diff3 auto-merge~~ → ~~M4 auto-sync triggers + mobile hardening~~ (mobile on-device verification pending) → M5 end-to-end encryption (Argon2id + AES-256-GCM, encrypted filenames) → M6 version history, WebDAV, community release.
+~~M2 multi-device convergence~~ → ~~M3 diff3 auto-merge~~ → ~~M4 auto-sync + mobile hardening~~ → ~~M5 version history + selective sync + release prep~~ → M6 end-to-end encryption (Argon2id + AES-256-GCM, encrypted filenames) → M7 WebDAV, frontmatter merge, perf.

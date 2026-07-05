@@ -4,7 +4,7 @@ Obsidian 社区插件：把 Vault 同步到用户自有的 Cloudflare R2 / S3 �
 
 ## 必读文档（按顺序）
 
-1. [docs/ROADMAP.md](docs/ROADMAP.md) — 里程碑与当前进度（M1–M4 已完成，移动端真机验证待用户执行；下一个是 M5 端到端加密）
+1. [docs/ROADMAP.md](docs/ROADMAP.md) — 里程碑与当前进度（M1–M5 已完成;下一个是 M6 端到端加密;社区市场提交步骤在 docs/RELEASE.md）
 2. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 模块结构、远端布局、决策表、同步算法
 3. [docs/DESIGN.md](docs/DESIGN.md) — 设计决策与理由、M3–M5 预案
 4. [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — 工作流、踩坑记录、测试矩阵

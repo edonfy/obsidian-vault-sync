@@ -16,6 +16,13 @@ export interface VaultSyncSettings {
 	syncOnStart: boolean;
 	autoMerge: boolean;
 	maxFileSizeMB: number;
+	versionHistory: boolean;
+	maxVersionsPerFile: number;
+	versionMaxAgeDays: number;
+	/** One folder per line, relative to the vault root. */
+	excludeFolders: string;
+	/** Comma or newline separated extensions, dot optional. */
+	excludeExtensions: string;
 }
 
 export const DEFAULT_SETTINGS: VaultSyncSettings = {
@@ -31,6 +38,11 @@ export const DEFAULT_SETTINGS: VaultSyncSettings = {
 	syncOnStart: true,
 	autoMerge: true,
 	maxFileSizeMB: 100,
+	versionHistory: true,
+	maxVersionsPerFile: 10,
+	versionMaxAgeDays: 90,
+	excludeFolders: "",
+	excludeExtensions: "",
 };
 
 export function resolveEndpoint(s: VaultSyncSettings): string {
@@ -183,6 +195,67 @@ export class VaultSyncSettingTab extends PluginSettingTab {
 						this.plugin.settings.maxFileSizeMB = parsed;
 						await this.plugin.saveSettings();
 					}
+				})
+			);
+
+		new Setting(containerEl).setName("Version history").setHeading();
+
+		new Setting(containerEl)
+			.setName("Keep version history")
+			.setDesc("Copy the previous remote version before every overwrite or delete, so any file can be restored.")
+			.addToggle((t) =>
+				t.setValue(this.plugin.settings.versionHistory).onChange(async (v) => {
+					this.plugin.settings.versionHistory = v;
+					await this.plugin.saveSettings();
+				})
+			);
+
+		new Setting(containerEl)
+			.setName("Versions per file")
+			.addSlider((s) =>
+				s
+					.setLimits(1, 50, 1)
+					.setValue(this.plugin.settings.maxVersionsPerFile)
+					.setDynamicTooltip()
+					.onChange(async (v) => {
+						this.plugin.settings.maxVersionsPerFile = v;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl)
+			.setName("Version age limit (days)")
+			.addSlider((s) =>
+				s
+					.setLimits(7, 365, 1)
+					.setValue(this.plugin.settings.versionMaxAgeDays)
+					.setDynamicTooltip()
+					.onChange(async (v) => {
+						this.plugin.settings.versionMaxAgeDays = v;
+						await this.plugin.saveSettings();
+					})
+			);
+
+		new Setting(containerEl).setName("Selective sync").setHeading();
+
+		new Setting(containerEl)
+			.setName("Excluded folders")
+			.setDesc("One folder per line, relative to the vault root. Excluded paths are never uploaded, downloaded or deleted.")
+			.addTextArea((t) => {
+				t.inputEl.rows = 3;
+				t.setValue(this.plugin.settings.excludeFolders).onChange(async (v) => {
+					this.plugin.settings.excludeFolders = v;
+					await this.plugin.saveSettings();
+				});
+			});
+
+		new Setting(containerEl)
+			.setName("Excluded extensions")
+			.setDesc("Comma separated, e.g. mp4, zip")
+			.addText((t) =>
+				t.setValue(this.plugin.settings.excludeExtensions).onChange(async (v) => {
+					this.plugin.settings.excludeExtensions = v;
+					await this.plugin.saveSettings();
 				})
 			);
 

@@ -10,6 +10,8 @@ src/
 │   ├── types.ts            # BaseRecord/BaseState、VaultPort、StatePort、ShadowPort 接口
 │   ├── planner.ts          # 三方决策表（纯函数 plan()），M2 起含墓碑规则
 │   ├── merge.ts            # diff3 三方合并（node-diff3）+ 可合并文件判定
+│   ├── ignore.ts           # 选择性同步过滤器（纯函数，settings 文本 → 匹配器）
+│   ├── versions.ts         # 版本 key 布局、列举、修剪（纯逻辑）
 │   └── sync.ts             # 编排器 runSync()：扫描→LIST→plan→并发执行→存基线
 ├── storage/
 │   ├── types.ts            # StorageAdapter 接口、ObjectInfo、错误类型
@@ -42,7 +44,8 @@ tests/
 <remotePrefix>/
 ├── config.json           # 明文 { formatVersion: 1, encryption: "none", createdAt }
 ├── objects/<vault路径>    # 每文件一个对象；用户元数据 x-amz-meta-sha256 / x-amz-meta-mtime
-└── tombstones/<vault路径> # 删除墓碑（零字节）；LIST 的 LastModified 即删除时间
+├── tombstones/<vault路径> # 删除墓碑（零字节）；LIST 的 LastModified 即删除时间
+└── versions/<vault路径>/<13位时间戳>-<etag前8>   # 历史版本（覆盖/删除前 CopyObject 存入）
 ```
 
 - `formatVersion`/`encryption` 不匹配时 `ensureRemoteConfig` 直接抛错拒绝同步——这是未来格式演进的安全阀。
@@ -90,6 +93,14 @@ diff3 需要共同祖先的**内容**，基线只有哈希。凡是基线内容�
 ### 大文件上限（maxFileSize）
 
 超限路径（本地扫描或远端 LIST 发现）从 locals、remotes **和参与规划的基线**中整体剔除并记入 `skipped`。若只从两侧剔除而基线保留，planner 会把它解读成"双侧删除"而误删——这是个已被场景测试锁定的危险边界。
+
+### 版本历史（engine/versions.ts + versionRemote）
+
+覆盖（upload ifMatch）、删除（deleteRemote）、冲突抢占、合并上传四个写点，在动手前先 `storage.copy()` 旧对象到 `versions/`（S3 CopyObject，服务端复制）。写入后按策略（每文件 N 份 + 最大天数）对该文件前缀做惰性修剪——成本摊到写操作上，避免全局扫描。版本化是 best-effort：失败只记日志，绝不阻塞同步。恢复走 UI（main.ts 的 SuggestModal），恢复动作只写本地文件，被替换的当前内容会在下轮同步时自动进入版本历史，所以恢复也不丢数据。
+
+### 选择性同步（engine/ignore.ts）
+
+`buildIgnoreFilter(文件夹文本, 扩展名文本)` 生成纯函数过滤器。被排除路径与超限路径同机制处理：从 locals、remotes、tombstones **和参与规划的基线**中整体剔除（含只在基线中出现的路径）——否则会被解读为删除。已同步后再排除的文件在两侧和远端原样保留。
 
 ### 自动触发（main.ts）
 

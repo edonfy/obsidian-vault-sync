@@ -9,7 +9,7 @@ import {
 } from "../../src/storage/types";
 import { sha256Hex } from "../../src/storage/sigv4";
 import { BaseState, LocalFile, ShadowPort, StatePort, VaultPort } from "../../src/engine/types";
-import { runSync, SyncResult } from "../../src/engine/sync";
+import { runSync, SyncOptions, SyncResult } from "../../src/engine/sync";
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -75,6 +75,17 @@ export class MemoryStorage implements StorageAdapter {
 
 	async delete(key: string): Promise<void> {
 		this.objects.delete(key);
+	}
+
+	async copy(srcKey: string, dstKey: string): Promise<void> {
+		const src = this.objects.get(srcKey);
+		if (!src) throw new Error(`copy source missing: ${srcKey}`);
+		this.objects.set(dstKey, {
+			data: src.data.slice(),
+			etag: src.etag,
+			meta: { ...src.meta },
+			lastModified: this.clock.tick(),
+		});
 	}
 }
 
@@ -170,15 +181,15 @@ export class SimDevice {
 		this.vault = new MemoryVault(clock);
 	}
 
-	sync(remoteRoot = "", maxFileSize?: number): Promise<SyncResult> {
+	sync(extra: Partial<SyncOptions> = {}): Promise<SyncResult> {
 		return runSync({
 			vault: this.vault,
 			storage: this.storage,
 			state: this.state,
 			shadow: this.shadow,
-			remoteRoot,
-			maxFileSize,
+			remoteRoot: "",
 			now: this.clock.now,
+			...extra,
 		});
 	}
 }

@@ -1,5 +1,7 @@
-import { Notice, Plugin } from "obsidian";
+import { App, Notice, Plugin, SuggestModal, TFile } from "obsidian";
 import { runSync, SyncResult } from "./engine/sync";
+import { buildIgnoreFilter } from "./engine/ignore";
+import { listVersions, VersionEntry } from "./engine/versions";
 import { S3Adapter } from "./storage/s3";
 import { PluginStateStore } from "./state/stateStore";
 import { PluginShadowStore } from "./state/shadowStore";
@@ -35,6 +37,16 @@ export default class VaultSyncPlugin extends Plugin {
 			id: "sync-now",
 			name: "Sync now",
 			callback: () => void this.syncNow(),
+		});
+		this.addCommand({
+			id: "version-history",
+			name: "Version history for current file",
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				if (!file) return false;
+				if (!checking) void this.showVersionHistory(file);
+				return true;
+			},
 		});
 
 		// Register triggers only once the workspace is ready: during startup
@@ -104,6 +116,13 @@ export default class VaultSyncPlugin extends Plugin {
 				shadow: this.settings.autoMerge ? new PluginShadowStore(this) : undefined,
 				remoteRoot: resolveRemoteRoot(this.settings),
 				maxFileSize: this.settings.maxFileSizeMB * 1024 * 1024,
+				ignore: buildIgnoreFilter(this.settings.excludeFolders, this.settings.excludeExtensions),
+				versions: this.settings.versionHistory
+					? {
+							maxPerFile: this.settings.maxVersionsPerFile,
+							maxAgeDays: this.settings.versionMaxAgeDays,
+						}
+					: undefined,
 				log: (msg) => console.log(`vault-sync: ${msg}`),
 			});
 			this.lastSyncAt = Date.now();
@@ -159,6 +178,43 @@ export default class VaultSyncPlugin extends Plugin {
 		}
 	}
 
+	private async showVersionHistory(file: TFile): Promise<void> {
+		const problem = validateSettings(this.settings);
+		if (problem) {
+			new Notice(`Vault Sync: ${problem}`);
+			return;
+		}
+		const storage = this.buildAdapter();
+		const root = resolveRemoteRoot(this.settings);
+		let versions: VersionEntry[];
+		try {
+			versions = await listVersions(storage, root, file.path);
+		} catch (e) {
+			new Notice(`Vault Sync: could not list versions: ${String(e)}`);
+			return;
+		}
+		if (versions.length === 0) {
+			new Notice("Vault Sync: no stored versions for this file yet.");
+			return;
+		}
+		new VersionHistoryModal(this.app, versions, async (v) => {
+			try {
+				const obj = await storage.get(v.key);
+				if (!obj) {
+					new Notice("Vault Sync: that version no longer exists.");
+					return;
+				}
+				await new ObsidianVaultPort(this.app).write(file.path, obj.data);
+				new Notice(
+					`Vault Sync: restored "${file.name}" to ${new Date(v.timestamp).toLocaleString()}. ` +
+						"The replaced content will be versioned on next sync."
+				);
+			} catch (e) {
+				new Notice(`Vault Sync: restore failed: ${String(e)}`);
+			}
+		}).open();
+	}
+
 	private setStatus(text: string): void {
 		this.statusBarEl?.setText(`Sync: ${text}`);
 	}
@@ -169,5 +225,32 @@ export default class VaultSyncPlugin extends Plugin {
 
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
+	}
+}
+
+class VersionHistoryModal extends SuggestModal<VersionEntry> {
+	constructor(
+		app: App,
+		private readonly versions: VersionEntry[],
+		private readonly onPick: (v: VersionEntry) => Promise<void>
+	) {
+		super(app);
+		this.setPlaceholder("Pick a version to restore…");
+	}
+
+	getSuggestions(query: string): VersionEntry[] {
+		const q = query.toLowerCase();
+		return this.versions.filter((v) =>
+			new Date(v.timestamp).toLocaleString().toLowerCase().includes(q)
+		);
+	}
+
+	renderSuggestion(v: VersionEntry, el: HTMLElement): void {
+		el.createEl("div", { text: new Date(v.timestamp).toLocaleString() });
+		el.createEl("small", { text: `${(v.size / 1024).toFixed(1)} KB` });
+	}
+
+	onChooseSuggestion(v: VersionEntry): void {
+		void this.onPick(v);
 	}
 }

@@ -39,6 +39,8 @@ export interface StorageAdapter {
 	get(key: string): Promise<GetResult | null>;
 	put(key: string, data: Uint8Array, opts?: PutOptions): Promise<{ etag: string }>;
 	delete(key: string): Promise<void>;
+	/** Server-side copy (S3 CopyObject) — no download round-trip. */
+	copy(srcKey: string, dstKey: string): Promise<void>;
 }
 
 export class StorageError extends Error {

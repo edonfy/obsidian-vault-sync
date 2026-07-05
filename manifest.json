@@ -1,0 +1,9 @@
+{
+	"id": "vault-sync",
+	"name": "Vault Sync (R2)",
+	"version": "0.2.0",
+	"minAppVersion": "1.5.0",
+	"description": "Sync your vault to your own Cloudflare R2 / S3-compatible storage.",
+	"author": "edonfy",
+	"isDesktopOnly": false
+}

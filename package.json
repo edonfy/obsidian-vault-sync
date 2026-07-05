@@ -1,0 +1,28 @@
+{
+	"name": "obsidian-vault-sync",
+	"version": "0.2.0",
+	"description": "Sync your Obsidian vault to your own Cloudflare R2 / S3-compatible storage.",
+	"main": "main.js",
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"build": "tsc --noEmit && node esbuild.config.mjs production",
+		"test": "vitest run"
+	},
+	"keywords": [
+		"obsidian",
+		"sync",
+		"r2",
+		"s3"
+	],
+	"license": "MIT",
+	"devDependencies": {
+		"@types/node": "^20.14.0",
+		"esbuild": "^0.21.5",
+		"obsidian": "^1.5.7",
+		"typescript": "^5.4.5",
+		"vitest": "^1.6.0"
+	},
+	"dependencies": {
+		"node-diff3": "^3.2.1"
+	}
+}

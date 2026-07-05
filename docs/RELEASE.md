@@ -16,7 +16,7 @@
    cd ~/dev/obsidian-vault-sync
    gh repo create obsidian-vault-sync --public --source . --push
    ```
-2. **检查插件 id 是否被占用**：在 [obsidianmd/obsidian-releases](https://github.com/obsidianmd/obsidian-releases) 仓库的 `community-plugins.json` 里搜 `"id": "vault-sync"`。若已存在，改 `manifest.json` 的 `id`（如 `r2-vault-sync`）——**id 一旦发布不可更改**，改完记得同步改本清单和已装插件目录名。
+2. **插件 id**：已于 2026-07-05 核查——`vault-sync` 被占用，现用 id 为 **`r2-vault-sync`**（已确认可用）。**id 一旦发布不可更改**。
 3. **打 tag 触发 Release**（tag 名 = 版本号，无 `v` 前缀，Obsidian 的约定）：
    ```bash
    git tag 0.3.0 && git push origin 0.3.0
@@ -25,8 +25,8 @@
 4. **提交收录 PR**：fork [obsidianmd/obsidian-releases](https://github.com/obsidianmd/obsidian-releases)，在 `community-plugins.json` 末尾追加：
    ```json
    {
-     "id": "vault-sync",
-     "name": "Vault Sync (R2)",
+     "id": "r2-vault-sync",
+     "name": "R2 Vault Sync",
      "author": "edonfy",
      "description": "Sync your vault to your own Cloudflare R2 / S3-compatible storage.",
      "repo": "<你的GitHub用户名>/obsidian-vault-sync"

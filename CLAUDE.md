@@ -13,7 +13,7 @@ Obsidian 社区插件：把 Vault 同步到用户自有的 Cloudflare R2 / S3 �
 
 - `npm test` — 全部测试（含多设备收敛 fuzz），改动引擎后必须全绿
 - `npm run build` — 类型检查 + 打包 main.js
-- 部署手测：`cp main.js manifest.json ~/dev/obsidian/EdonFly/.obsidian/plugins/vault-sync/`
+- 部署手测：`cp main.js manifest.json ~/dev/obsidian/EdonFly/.obsidian/plugins/r2-vault-sync/`
 
 ## 铁律
 

@@ -1,4 +1,4 @@
-# Vault Sync (R2)
+# R2 Vault Sync
 
 Sync your Obsidian vault to your own Cloudflare R2 (or any S3-compatible) storage. No third-party server — your data goes straight from your device to your bucket.
 
@@ -11,7 +11,7 @@ Sync your Obsidian vault to your own Cloudflare R2 (or any S3-compatible) storag
 1. In the Cloudflare dashboard, create an R2 bucket (e.g. `obsidian-sync`).
 2. Create an R2 API token: **R2 → Manage R2 API Tokens → Create API Token**, permission **Object Read & Write**, scoped to your bucket. Note the *Access Key ID* and *Secret Access Key*.
 3. Copy your *Account ID* (shown on the R2 overview page).
-4. In Obsidian: **Settings → Vault Sync (R2)**, fill in account ID, bucket, access key ID and secret access key. Set a *remote prefix* (e.g. the vault name) if you want several vaults in one bucket.
+4. In Obsidian: **Settings → R2 Vault Sync**, fill in account ID, bucket, access key ID and secret access key. Set a *remote prefix* (e.g. the vault name) if you want several vaults in one bucket.
 5. Click **Test** to verify the connection, then run the **Sync now** command (or the ribbon icon).
 
 For MinIO or another S3-compatible store, set *Custom endpoint* instead of the account ID and adjust *Region*.
@@ -21,11 +21,11 @@ For MinIO or another S3-compatible store, set *Custom endpoint* instead of the a
 ```
 npm install
 npm run build
-mkdir -p <YourVault>/.obsidian/plugins/vault-sync
-cp main.js manifest.json <YourVault>/.obsidian/plugins/vault-sync/
+mkdir -p <YourVault>/.obsidian/plugins/r2-vault-sync
+cp main.js manifest.json <YourVault>/.obsidian/plugins/r2-vault-sync/
 ```
 
-Then enable "Vault Sync (R2)" in **Settings → Community plugins**.
+Then enable "R2 Vault Sync" in **Settings → Community plugins**.
 
 ## How it works
 

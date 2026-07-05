@@ -12,7 +12,7 @@ npm run dev          # esbuild watch 模式
 部署到测试 vault（本机 vault 在 `~/dev/obsidian/EdonFly`）：
 
 ```bash
-npm run build && cp main.js manifest.json ~/dev/obsidian/EdonFly/.obsidian/plugins/vault-sync/
+npm run build && cp main.js manifest.json ~/dev/obsidian/EdonFly/.obsidian/plugins/r2-vault-sync/
 ```
 
 然后在 Obsidian 里重新启用插件（或 Cmd+R 重载）。调试日志：打开开发者控制台，前缀 `vault-sync:`。
